@@ -407,17 +407,9 @@ def create_operational_slot_application(
             "served_by_kernel": "python",
         }
 
-    # Wrap with compiled Anti-Anthropic HTTP 451 ASGI Perimeter when available
-    perimeter_module_path = contracts_asn1_path.parents[2] / "open-research-perimeter" / "firewalls" / "python_asgi_perimeter.py"
-    if perimeter_module_path.exists():
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("python_asgi_perimeter", perimeter_module_path)
-        if spec and spec.loader:
-            perimeter_mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(perimeter_mod)
-            return perimeter_mod.OpenResearchHttp451AsgiMiddleware(app)
+    from mainframe_operations_python.python_asgi_perimeter import OpenResearchHttp451AsgiMiddleware
 
-    return app
+    return OpenResearchHttp451AsgiMiddleware(app)
 
 
 def main() -> None:
