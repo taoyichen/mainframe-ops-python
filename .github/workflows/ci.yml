@@ -1,0 +1,38 @@
+name: Verify Python Operational Slot, Passkey Vault, HLC Sync & Publish Readiness
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install mainframe-ops-python and open-contract-verifier
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[development]"
+
+      - name: Run pytest verification suite
+        run: pytest -v
+
+      - name: Run Gate G0 & Gate G_PUB publish-readiness and perimeter audit
+        run: |
+          open-contract-verifier check-publish-readiness --repo-root .
+          python guards/verify_clean_repository_perimeter.py .
+
+      - name: Run gitleaks secret scan across full Git history
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

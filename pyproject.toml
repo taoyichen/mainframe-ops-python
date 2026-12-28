@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mainframe-ops-python"
+version = "1.0.0"
+description = "Self-hosted AI GPU control plane, WebAuthn Passkey zero-plaintext vault, portable PostgreSQL/SQLite data broker, and offline-first HLC replication engine."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "asn1tools>=0.166.0",
+    "cryptography>=42.0.0",
+    "fastapi>=0.110.0",
+    "httpx>=0.27.0",
+    "lxml>=5.0.0",
+    "psycopg[binary]>=3.1.0",
+    "runpod>=1.7.0",
+    "sqlalchemy>=2.0.0",
+    "uvicorn>=0.29.0",
+    "webauthn>=2.1.0",
+    "open-contract-verifier @ git+https://github.com/taoyichen/open-contract-verifier.git",
+]
+
+[project.optional-dependencies]
+development = [
+    "pytest>=8.0.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["mainframe_operations_python*"]
