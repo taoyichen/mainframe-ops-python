@@ -145,20 +145,13 @@ class ClosedContractDataBroker:
         der_sha256 = hashlib.sha256(canonical_der).hexdigest()
         clock_value = self.next_hybrid_logical_clock()
 
-        dummy_envelope = {
-            "secretIdentifier": "domain_sync_marker",
-            "secretScope": "workloadRuntimeCredential",
-            "initializationVector12Bytes": b"\x00" * 12,
-            "authenticationTag16Bytes": b"\x00" * 16,
-            "aes256GcmCiphertext": b"\x00",
-        }
         uper_frame_bytes = self.uper_codec.encode_canonical(
             "DualTowerHlcReplicationFrameClosed",
             {
                 "hybridLogicalClock": clock_value,
                 "isTombstoneDelete": False,
-                "domainRecord": verified_v2,
-                "encryptedVaultEnvelope": dummy_envelope,
+                "domainRecordDer": canonical_der,
+                "encryptedVaultEnvelopeDer": b"",
             },
         )
         uper_base64 = base64.b64encode(uper_frame_bytes).decode("ascii")

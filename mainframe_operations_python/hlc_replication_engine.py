@@ -29,21 +29,6 @@ class DualTowerHlcReplicationEngine:
 
     def export_uper_replication_frames(self) -> list[str]:
         """Exports current domain and encrypted vault state as base64-encoded `ASN.1 UPER` wire frames."""
-        dummy_record = {
-            "recordIdentifier": "vault_only_frame",
-            "itemName": "VaultEnvelopeSync",
-            "quantityUnits": 1,
-            "purchaseStatus": "needed",
-            "aisleCategory": "uncategorized",
-        }
-        dummy_vault = {
-            "secretIdentifier": "domain_only_frame",
-            "secretScope": "workloadRuntimeCredential",
-            "initializationVector12Bytes": b"\x00" * 12,
-            "authenticationTag16Bytes": b"\x00" * 16,
-            "aes256GcmCiphertext": b"\x00",
-        }
-
         frames_b64: list[str] = []
         with self.sql_engine.connect() as connection:
             domain_rows = connection.execute(
@@ -53,17 +38,15 @@ class DualTowerHlcReplicationEngine:
                 )
             ).fetchall()
             for der_b64, clock_val, deleted_clock in domain_rows:
-                decoded_domain = self.der_codec.decode_with_canonical_bijection(
-                    "ClosedDomainRecordV2",
-                    base64.b64decode(der_b64),
-                )
+                domain_der = base64.b64decode(der_b64)
+                self.der_codec.decode_with_canonical_bijection("ClosedDomainRecordV2", domain_der)
                 uper_bytes = self.uper_codec.encode_canonical(
                     "DualTowerHlcReplicationFrameClosed",
                     {
                         "hybridLogicalClock": int(deleted_clock or clock_val),
                         "isTombstoneDelete": deleted_clock is not None,
-                        "domainRecord": decoded_domain,
-                        "encryptedVaultEnvelope": dummy_vault,
+                        "domainRecordDer": domain_der,
+                        "encryptedVaultEnvelopeDer": b"",
                     },
                 )
                 frames_b64.append(base64.b64encode(uper_bytes).decode("ascii"))
@@ -75,17 +58,15 @@ class DualTowerHlcReplicationEngine:
                 )
             ).fetchall()
             for env_b64, clock_val, deleted_clock in vault_rows:
-                decoded_env = self.der_codec.decode_with_canonical_bijection(
-                    "VaultPasskeyCiphertextEnvelope",
-                    base64.b64decode(env_b64),
-                )
+                env_der_raw = base64.b64decode(env_b64)
+                self.der_codec.decode_with_canonical_bijection("VaultPasskeyCiphertextEnvelope", env_der_raw)
                 uper_bytes = self.uper_codec.encode_canonical(
                     "DualTowerHlcReplicationFrameClosed",
                     {
                         "hybridLogicalClock": int(deleted_clock or clock_val),
                         "isTombstoneDelete": deleted_clock is not None,
-                        "domainRecord": dummy_record,
-                        "encryptedVaultEnvelope": decoded_env,
+                        "domainRecordDer": b"",
+                        "encryptedVaultEnvelopeDer": env_der_raw,
                     },
                 )
                 frames_b64.append(base64.b64encode(uper_bytes).decode("ascii"))
@@ -106,10 +87,13 @@ class DualTowerHlcReplicationEngine:
                 )
                 incoming_clock = int(frame["hybridLogicalClock"])
                 is_tombstone = bool(frame["isTombstoneDelete"])
-                domain_rec: dict[str, Any] = frame["domainRecord"]
-                vault_env: dict[str, Any] = frame["encryptedVaultEnvelope"]
+                domain_der_in = bytes(frame["domainRecordDer"])
+                vault_der_in = bytes(frame["encryptedVaultEnvelopeDer"])
 
-                if domain_rec["recordIdentifier"] != "vault_only_frame":
+                if domain_der_in:
+                    domain_rec = dict(
+                        self.der_codec.decode_with_canonical_bijection("ClosedDomainRecordV2", domain_der_in)
+                    )
                     der_bytes = self.der_codec.encode_canonical("ClosedDomainRecordV2", domain_rec)
                     incoming_sha = hashlib.sha256(der_bytes).hexdigest()
                     current = connection.execute(
@@ -167,7 +151,10 @@ class DualTowerHlcReplicationEngine:
                                 params,
                             )
 
-                if vault_env["secretIdentifier"] != "domain_only_frame":
+                if vault_der_in:
+                    vault_env = dict(
+                        self.der_codec.decode_with_canonical_bijection("VaultPasskeyCiphertextEnvelope", vault_der_in)
+                    )
                     env_der = self.der_codec.encode_canonical("VaultPasskeyCiphertextEnvelope", vault_env)
                     incoming_env_sha = hashlib.sha256(env_der).hexdigest()
                     current_v = connection.execute(

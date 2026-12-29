@@ -71,7 +71,13 @@ class IsolatedRamComputeLeaseBroker:
             provision_packet_der_bytes,
         )
         cloud_api_key = str(provision_packet["cloudProviderApiKey"])
-        loading_profile = dict(provision_packet["loadingProfile"])
+        loading_profile_der = bytes(provision_packet["loadingProfileDer"])
+        loading_profile = dict(
+            self.der_codec.decode_with_canonical_bijection(
+                "PodLoadingProfileClosed",
+                loading_profile_der,
+            )
+        )
         self._last_verified_api_key = cloud_api_key
 
         allocated_slot: int | None = None
@@ -84,7 +90,7 @@ class IsolatedRamComputeLeaseBroker:
 
         launch_packet_dict = {
             "leaseSlotIndex": allocated_slot,
-            "loadingProfile": loading_profile,
+            "loadingProfileDer": loading_profile_der,
             "enforcedLeafRole": "serverAuthNonCaLeafOnly",
         }
         launch_packet_der = self.der_codec.encode_canonical(
